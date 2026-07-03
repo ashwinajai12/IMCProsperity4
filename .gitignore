@@ -1,0 +1,29 @@
+# --- environment / build junk ---
+.DS_Store
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+.venv-1/
+ml_venv/
+venv/
+node_modules/
+rust_simulator/target/
+tmp/
+.git-nested-backup/
+
+# --- regenerable backtest outputs ---
+backtests/
+grid_tmp*/
+bt_data/
+
+# --- bulky competition price/trade data (re-downloadable) ---
+prices_round_*.csv
+trades_round_*.csv
+ROUND_5/
+imc-prosperity-4/backtester/prosperity3bt/resources/
+imc-prosperity-4/data/
+imc-prosperity-4/data_stress/
+
+# local Claude settings (contains machine-local permissions)
+.claude/settings.local.json

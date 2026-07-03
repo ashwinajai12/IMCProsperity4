@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>IMC Prosperity R4 — Trading Dashboard</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #030712; }
+  body { font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace; }
+</style>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- Plain-JS data file: NOT Babel-transpiled; sets window.RAW -->
+<script src="dashboard_data.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useMemo } = React;
+const {
+  XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ReferenceLine, Scatter, ComposedChart, Area,
+} = Recharts;
+
+const MARK_COLORS = {
+  "Mark 01": "#00e5ff",
+  "Mark 14": "#ff6b35",
+  "Mark 22": "#a8ff3e",
+  "Mark 38": "#ff3e9d",
+  "Mark 49": "#ffd60a",
+  "Mark 55": "#b69fff",
+  "Mark 67": "#ff9f43",
+};
+
+function Dashboard() {
+  const { trades, prices, mark_stats, products, marks } = window.RAW;
+  const [activeProduct, setActiveProduct] = useState(products[0]);
+  const [activeMarks, setActiveMarks] = useState(new Set(marks));
+  const [view, setView] = useState("product");
+  const [activeMark, setActiveMark] = useState(marks[0]);
+
+  const toggleMark = (m) => {
+    setActiveMarks(prev => {
+      const next = new Set(prev);
+      if (next.has(m)) { if (next.size > 1) next.delete(m); }
+      else next.add(m);
+      return next;
+    });
+  };
+
+  const priceSeries = useMemo(
+    () => (prices[activeProduct] || []).map(p => ({ gts: p.gts, mp: p.mp })),
+    [activeProduct]
+  );
+  const productTrades = useMemo(
+    () => trades.filter(t => t.sym === activeProduct),
+    [activeProduct]
+  );
+  const filteredBuys = useMemo(
+    () => productTrades.filter(t => activeMarks.has(t.buyer)),
+    [productTrades, activeMarks]
+  );
+  const filteredSells = useMemo(
+    () => productTrades.filter(t => activeMarks.has(t.seller)),
+    [productTrades, activeMarks]
+  );
+  const productMarkStats = useMemo(
+    () => marks.map(m => ({ mark: m, ...mark_stats[m][activeProduct] })),
+    [activeProduct]
+  );
+  const markProductStats = useMemo(
+    () => products.map(p => ({ product: p, ...mark_stats[activeMark][p] })),
+    [activeMark]
+  );
+
+  const priceMin = priceSeries.length ? Math.min(...priceSeries.map(p => p.mp)) * 0.998 : 0;
+  const priceMax = priceSeries.length ? Math.max(...priceSeries.map(p => p.mp)) * 1.002 : 1;
+
+  const formatGts = (gts) => {
+    const day = Math.floor(gts / 100000) + 1;
+    const ts = gts % 100000;
+    return `D${day} ${ts}`;
+  };
+
+  return (
+    <div style={{ background: "#030712", minHeight: "100vh", color: "#e2e8f0" }}>
+      <div style={{ background: "linear-gradient(135deg,#0f172a 0%,#1e293b 100%)", borderBottom: "1px solid #1e3a5f", padding: "16px 24px", display: "flex", alignItems: "center", gap: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: "11px", color: "#64748b", letterSpacing: "3px", textTransform: "uppercase" }}>IMC Prosperity</span>
+          <span style={{ fontSize: "20px", fontWeight: 700, color: "#00e5ff", letterSpacing: "1px" }}>Round 4 · Trading Dashboard</span>
+        </div>
+        <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
+          {["product", "mark"].map(v => (
+            <button key={v} onClick={() => setView(v)} style={{
+              padding: "6px 16px", borderRadius: "4px", border: "1px solid",
+              borderColor: view === v ? "#00e5ff" : "#1e3a5f",
+              background: view === v ? "rgba(0,229,255,0.1)" : "transparent",
+              color: view === v ? "#00e5ff" : "#64748b",
+              cursor: "pointer", fontSize: "11px", letterSpacing: "1px", textTransform: "uppercase",
+              fontFamily: "inherit",
+            }}>{v} view</button>
+          ))}
+        </div>
+      </div>
+
+      {view === "product" ? (
+        <div style={{ display: "flex", height: "calc(100vh - 65px)" }}>
+          <div style={{ width: "160px", background: "#0a0f1a", borderRight: "1px solid #1e3a5f", overflowY: "auto", flexShrink: 0 }}>
+            <div style={{ padding: "12px 12px 4px", fontSize: "9px", letterSpacing: "2px", color: "#475569", textTransform: "uppercase" }}>Products</div>
+            {products.map(p => (
+              <button key={p} onClick={() => setActiveProduct(p)} style={{
+                width: "100%", textAlign: "left", padding: "10px 12px",
+                background: activeProduct === p ? "rgba(0,229,255,0.08)" : "transparent",
+                border: "none",
+                borderLeft: `3px solid ${activeProduct === p ? "#00e5ff" : "transparent"}`,
+                color: activeProduct === p ? "#00e5ff" : "#64748b",
+                cursor: "pointer", fontSize: "11px", fontFamily: "inherit", display: "block",
+              }}>{p.replace("_", " ")}</button>
+            ))}
+          </div>
+
+          <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
+              <h2 style={{ margin: 0, fontSize: "18px", color: "#f8fafc" }}>{activeProduct.replace(/_/g, " ")}</h2>
+              <span style={{ fontSize: "11px", color: "#475569" }}>Days 1–3 · Mid Price + Trade Markers</span>
+            </div>
+
+            <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
+              {marks.map(m => (
+                <button key={m} onClick={() => toggleMark(m)} style={{
+                  padding: "4px 12px", borderRadius: "20px", border: `1px solid ${MARK_COLORS[m]}`,
+                  background: activeMarks.has(m) ? `${MARK_COLORS[m]}22` : "transparent",
+                  color: activeMarks.has(m) ? MARK_COLORS[m] : "#475569",
+                  cursor: "pointer", fontSize: "11px", fontFamily: "inherit",
+                  opacity: activeMarks.has(m) ? 1 : 0.4,
+                }}>{m}</button>
+              ))}
+            </div>
+
+            <div style={{ background: "#0a0f1a", border: "1px solid #1e3a5f", borderRadius: "8px", padding: "16px", marginBottom: "20px" }}>
+              <div style={{ fontSize: "11px", color: "#475569", marginBottom: "12px", letterSpacing: "1px" }}>
+                MID PRICE · <span style={{ color: "#00e5ff" }}>▲ BUY</span> &nbsp; <span style={{ color: "#ff3e9d" }}>▼ SELL</span>
+              </div>
+              <ResponsiveContainer width="100%" height={320}>
+                <ComposedChart data={priceSeries} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+                  <defs>
+                    <linearGradient id="priceGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#1e40af" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#1e40af" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="gts" type="number" domain={['dataMin', 'dataMax']}
+                    tickFormatter={formatGts} tick={{ fill: "#475569", fontSize: 10 }}
+                    tickLine={false} axisLine={{ stroke: "#1e3a5f" }} />
+                  <YAxis domain={[priceMin, priceMax]} tick={{ fill: "#475569", fontSize: 10 }}
+                    tickLine={false} axisLine={{ stroke: "#1e3a5f" }} width={65} />
+                  <Tooltip
+                    contentStyle={{ background: "#0f172a", border: "1px solid #1e3a5f", borderRadius: "4px", fontSize: "11px" }}
+                    labelFormatter={formatGts} />
+                  <ReferenceLine x={100000} stroke="#1e3a5f" strokeDasharray="4 4"
+                    label={{ value: "D2", fill: "#475569", fontSize: 10 }} />
+                  <ReferenceLine x={200000} stroke="#1e3a5f" strokeDasharray="4 4"
+                    label={{ value: "D3", fill: "#475569", fontSize: 10 }} />
+                  <Area type="monotone" dataKey="mp" stroke="#1e40af" fill="url(#priceGrad)"
+                    strokeWidth={1.5} dot={false} name="Mid Price" />
+                  {[...activeMarks].map(m => (
+                    <Scatter key={`buy-${m}`} name={`${m} Buy`}
+                      data={filteredBuys.filter(t => t.buyer === m).map(t => ({ gts: t.gts, mp: t.price, qty: t.qty }))}
+                      shape={(props) => {
+                        const { cx, cy } = props;
+                        if (cx == null || cy == null) return null;
+                        return <polygon points={`${cx},${cy - 6} ${cx - 4},${cy + 3} ${cx + 4},${cy + 3}`} fill={MARK_COLORS[m]} opacity={0.85} />;
+                      }} />
+                  ))}
+                  {[...activeMarks].map(m => (
+                    <Scatter key={`sell-${m}`} name={`${m} Sell`}
+                      data={filteredSells.filter(t => t.seller === m).map(t => ({ gts: t.gts, mp: t.price, qty: t.qty }))}
+                      shape={(props) => {
+                        const { cx, cy } = props;
+                        if (cx == null || cy == null) return null;
+                        return <polygon points={`${cx},${cy + 6} ${cx - 4},${cy - 3} ${cx + 4},${cy - 3}`} fill={MARK_COLORS[m]} opacity={0.6} />;
+                      }} />
+                  ))}
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div style={{ background: "#0a0f1a", border: "1px solid #1e3a5f", borderRadius: "8px", padding: "16px" }}>
+              <div style={{ fontSize: "11px", color: "#475569", marginBottom: "12px", letterSpacing: "1px" }}>
+                PER-MARK ACTIVITY · {activeProduct.replace(/_/g, " ")}
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #1e3a5f" }}>
+                    {["Mark","Buy Vol","Sell Vol","Net Vol","Buy Trades","Sell Trades","Buy Value","Sell Value","Net P&L"].map(h => (
+                      <th key={h} style={{ padding: "6px 10px", color: "#475569", textAlign: h === "Mark" ? "left" : "right", fontWeight: 400, fontSize: "10px", letterSpacing: "1px" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {productMarkStats.map(s => {
+                    const net = s.buy_vol - s.sell_vol;
+                    const pnl = s.sell_val - s.buy_val;
+                    return (
+                      <tr key={s.mark} style={{ borderBottom: "1px solid #0f172a", opacity: activeMarks.has(s.mark) ? 1 : 0.3 }}>
+                        <td style={{ padding: "8px 10px", color: MARK_COLORS[s.mark], fontWeight: 600 }}>{s.mark}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#00e5ff" }}>{s.buy_vol.toLocaleString()}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#ff3e9d" }}>{s.sell_vol.toLocaleString()}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: net >= 0 ? "#00e5ff" : "#ff3e9d", fontWeight: 600 }}>{net >= 0 ? "+" : ""}{net.toLocaleString()}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#94a3b8" }}>{s.buy_count}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#94a3b8" }}>{s.sell_count}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#64748b" }}>{s.buy_val > 0 ? (s.buy_val / 1000).toFixed(1) + "k" : "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#64748b" }}>{s.sell_val > 0 ? (s.sell_val / 1000).toFixed(1) + "k" : "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: pnl >= 0 ? "#a8ff3e" : "#ff6b35", fontWeight: 600 }}>
+                          {pnl !== 0 ? (pnl >= 0 ? "+" : "") + (pnl / 1000).toFixed(1) + "k" : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", height: "calc(100vh - 65px)" }}>
+          <div style={{ width: "140px", background: "#0a0f1a", borderRight: "1px solid #1e3a5f", overflowY: "auto", flexShrink: 0 }}>
+            <div style={{ padding: "12px 12px 4px", fontSize: "9px", letterSpacing: "2px", color: "#475569", textTransform: "uppercase" }}>Marks</div>
+            {marks.map(m => (
+              <button key={m} onClick={() => setActiveMark(m)} style={{
+                width: "100%", textAlign: "left", padding: "10px 12px",
+                background: activeMark === m ? `${MARK_COLORS[m]}15` : "transparent",
+                border: "none", borderLeft: `3px solid ${activeMark === m ? MARK_COLORS[m] : "transparent"}`,
+                color: activeMark === m ? MARK_COLORS[m] : "#64748b",
+                cursor: "pointer", fontSize: "11px", fontFamily: "inherit", display: "block",
+              }}>{m}</button>
+            ))}
+          </div>
+
+          <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
+            <h2 style={{ margin: "0 0 4px", fontSize: "18px", color: MARK_COLORS[activeMark] }}>{activeMark}</h2>
+            <p style={{ margin: "0 0 20px", fontSize: "11px", color: "#475569" }}>All Products · Buy &amp; Sell Activity Summary</p>
+
+            {(() => {
+              const totBuyVol = markProductStats.reduce((a, s) => a + s.buy_vol, 0);
+              const totSellVol = markProductStats.reduce((a, s) => a + s.sell_vol, 0);
+              const totPnl = markProductStats.reduce((a, s) => a + (s.sell_val - s.buy_val), 0);
+              return (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px", marginBottom: "20px" }}>
+                  {[
+                    { label: "Total Buy Vol", value: totBuyVol.toLocaleString(), color: "#00e5ff" },
+                    { label: "Total Sell Vol", value: totSellVol.toLocaleString(), color: "#ff3e9d" },
+                    { label: "Net Position", value: (totBuyVol - totSellVol >= 0 ? "+" : "") + (totBuyVol - totSellVol).toLocaleString(), color: totBuyVol >= totSellVol ? "#a8ff3e" : "#ff6b35" },
+                    { label: "Est. Net P&L", value: (totPnl >= 0 ? "+" : "") + (totPnl / 1000).toFixed(1) + "k", color: totPnl >= 0 ? "#a8ff3e" : "#ff6b35" },
+                  ].map(c => (
+                    <div key={c.label} style={{ background: "#0a0f1a", border: "1px solid #1e3a5f", borderRadius: "8px", padding: "14px 16px" }}>
+                      <div style={{ fontSize: "10px", color: "#475569", letterSpacing: "1px", marginBottom: "6px" }}>{c.label}</div>
+                      <div style={{ fontSize: "20px", fontWeight: 700, color: c.color }}>{c.value}</div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            <div style={{ background: "#0a0f1a", border: "1px solid #1e3a5f", borderRadius: "8px", padding: "16px", marginBottom: "20px" }}>
+              <div style={{ fontSize: "11px", color: "#475569", marginBottom: "16px", letterSpacing: "1px" }}>VOLUME BY PRODUCT</div>
+              {markProductStats.filter(s => s.buy_vol > 0 || s.sell_vol > 0).map(s => {
+                const maxVol = Math.max(...markProductStats.map(x => Math.max(x.buy_vol, x.sell_vol)));
+                return (
+                  <div key={s.product} style={{ marginBottom: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px" }}>
+                      <span style={{ color: "#94a3b8" }}>{s.product.replace(/_/g, " ")}</span>
+                      <span style={{ color: "#475569" }}>{s.buy_vol} buy / {s.sell_vol} sell</span>
+                    </div>
+                    <div style={{ height: "6px", background: "#1e293b", borderRadius: "3px", overflow: "hidden" }}>
+                      <div style={{ width: `${(s.buy_vol / maxVol * 100).toFixed(1)}%`, height: "100%", background: "#00e5ff", borderRadius: "3px" }} />
+                    </div>
+                    <div style={{ height: "4px", background: "#1e293b", borderRadius: "3px", overflow: "hidden", marginTop: "2px" }}>
+                      <div style={{ width: `${(s.sell_vol / maxVol * 100).toFixed(1)}%`, height: "100%", background: "#ff3e9d", borderRadius: "3px" }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ background: "#0a0f1a", border: "1px solid #1e3a5f", borderRadius: "8px", padding: "16px" }}>
+              <div style={{ fontSize: "11px", color: "#475569", marginBottom: "12px", letterSpacing: "1px" }}>DETAILED BREAKDOWN</div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #1e3a5f" }}>
+                    {["Product","Buy Vol","Sell Vol","Net","Buy Trades","Sell Trades","Net P&L"].map(h => (
+                      <th key={h} style={{ padding: "6px 10px", color: "#475569", textAlign: h === "Product" ? "left" : "right", fontWeight: 400, fontSize: "10px", letterSpacing: "1px" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {markProductStats.map(s => {
+                    const net = s.buy_vol - s.sell_vol;
+                    const pnl = s.sell_val - s.buy_val;
+                    return (
+                      <tr key={s.product} style={{ borderBottom: "1px solid #0f172a", opacity: (s.buy_vol + s.sell_vol) > 0 ? 1 : 0.3 }}>
+                        <td style={{ padding: "8px 10px", color: "#f8fafc", cursor: "pointer" }} onClick={() => { setView("product"); setActiveProduct(s.product); }}>{s.product.replace(/_/g, " ")}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#00e5ff" }}>{s.buy_vol || "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#ff3e9d" }}>{s.sell_vol || "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: net > 0 ? "#00e5ff" : net < 0 ? "#ff3e9d" : "#475569", fontWeight: 600 }}>{net !== 0 ? (net > 0 ? "+" : "") + net : "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#94a3b8" }}>{s.buy_count || "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: "#94a3b8" }}>{s.sell_count || "—"}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "right", color: pnl > 0 ? "#a8ff3e" : pnl < 0 ? "#ff6b35" : "#475569", fontWeight: 600 }}>
+                          {pnl !== 0 ? (pnl > 0 ? "+" : "") + (pnl / 1000).toFixed(1) + "k" : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<Dashboard />);
+</script>
+</body>
+</html>

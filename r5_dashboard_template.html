@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>R5 Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #11151c;
+    --panel2: #161b24;
+    --border: #1f2430;
+    --border-2: #2a2f38;
+    --text: #e6e6e6;
+    --text-dim: #8a8f99;
+    --accent: #7aa2f7;
+    --green: #3aa66d;
+    --red: #c75c5c;
+    --amber: #e0af68;
+    --purple: #bb9af7;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; }
+  #app { display: grid; grid-template-rows: 48px 1fr; height: 100vh; }
+  header { display: flex; align-items: center; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.3px; }
+  header .meta { color: var(--text-dim); font-size: 11px; }
+  .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 4px; overflow: hidden; }
+  .seg button { background: var(--panel2); color: var(--text); border: none; padding: 5px 11px; font-size: 11px; cursor: pointer; }
+  .seg button.active { background: var(--accent); color: #0d1115; }
+  .seg button:hover:not(.active) { background: #232936; }
+
+  #main { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside h3 { margin: 0; padding: 10px 12px 6px; font-size: 11px; color: var(--text-dim); letter-spacing: 0.5px; }
+  aside .row { padding: 0 12px; }
+  aside #search { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border-2); border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+  #selected-section { border-bottom: 1px solid var(--border); padding-bottom: 8px; max-height: 35%; display: flex; flex-direction: column; }
+  #selected-list { overflow-y: auto; padding: 0 12px 4px; max-height: 240px; }
+  .selected-item { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; font-size: 11px; color: #c2cad6; }
+  .selected-item .x { color: #6b7280; cursor: pointer; padding: 0 4px; }
+  .selected-item .x:hover { color: var(--red); }
+  .clear-btn { font-size: 11px; color: var(--accent); background: none; border: none; cursor: pointer; padding: 2px 12px; align-self: flex-end; }
+  .clear-btn:hover { color: #aac8ff; }
+  #products-section { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 12px; }
+  .family-group { padding: 0 12px; margin-bottom: 6px; }
+  .family-header { display: flex; justify-content: space-between; align-items: center; padding: 6px 0 4px; font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; cursor: pointer; user-select: none; }
+  .family-header .count { color: #6b7280; font-size: 10px; }
+  .family-header .arrow { color: #6b7280; transition: transform 0.15s; }
+  .family-header.collapsed .arrow { transform: rotate(-90deg); }
+  .family-items { display: flex; flex-direction: column; gap: 2px; }
+  .family-items.collapsed { display: none; }
+  .product-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 11px; cursor: pointer; user-select: none; color: #c2cad6; }
+  .product-item:hover { color: var(--text); }
+  .product-item input { cursor: pointer; }
+  .global-actions { padding: 4px 12px 8px; display: flex; gap: 8px; }
+  .global-actions button { background: var(--panel2); color: var(--text); border: 1px solid var(--border-2); padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+  .global-actions button:hover { background: #232936; }
+
+  #content { display: grid; grid-template-rows: 240px 158px 1fr; min-height: 0; padding: 8px; gap: 8px; overflow: hidden; transition: grid-template-rows 0.2s; }
+  #content.no-selection { grid-template-rows: 0 0 1fr; gap: 0; }
+  #content.no-selection #price-chart, #content.no-selection #stats-row { display: none; }
+  #price-chart { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; min-height: 0; }
+  #stats-row { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 8px; overflow-x: auto; display: flex; gap: 8px; }
+  #stats-row .empty { color: var(--text-dim); padding: 12px; }
+  .stat-card { flex: 0 0 auto; min-width: 220px; background: var(--panel2); border: 1px solid var(--border-2); border-radius: 4px; padding: 8px 10px; }
+  .stat-card .name { font-size: 11px; font-weight: 600; color: #c2cad6; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .stat-card .name .pts { font-weight: 400; color: var(--text-dim); font-size: 10px; }
+  .stat-grid { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; font-size: 10.5px; }
+  .stat-grid .k { color: var(--text-dim); }
+  .stat-grid .v { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+  .stat-grid .v.neg { color: var(--red); }
+  .stat-grid .v.pos { color: var(--green); }
+
+  #tabs-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  nav#tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); background: var(--panel2); }
+  nav#tabs button { background: none; color: var(--text-dim); border: none; padding: 8px 14px; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+  nav#tabs button:hover { color: var(--text); }
+  nav#tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  #tab-content { flex: 1; min-height: 0; position: relative; }
+  .tab-pane { display: none; position: absolute; inset: 0; overflow: hidden; }
+  .tab-pane.active { display: block; }
+  .tab-toolbar { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel2); font-size: 11px; color: var(--text-dim); }
+  .tab-toolbar label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .tab-toolbar select { background: var(--panel2); color: var(--text); border: 1px solid var(--border-2); border-radius: 3px; padding: 2px 6px; font-size: 11px; }
+  .tab-body { position: absolute; left: 0; right: 0; bottom: 0; top: 38px; }
+  .tab-pane.no-toolbar .tab-body { top: 0; }
+
+  .empty-msg { padding: 16px 20px; color: var(--text-dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>R5 Multi-Product Dashboard</h1>
+    <span class="seg" id="period">
+      <button data-k="day_2">Day 2</button>
+      <button data-k="day_3">Day 3</button>
+      <button data-k="day_4">Day 4</button>
+      <button data-k="pooled" class="active">All Days</button>
+    </span>
+    <span class="meta" id="meta-info"></span>
+  </header>
+  <div id="main">
+    <aside>
+      <div class="row" style="padding-top:8px"><input id="search" placeholder="Search products…"/></div>
+      <div id="selected-section">
+        <h3>SELECTED <span id="selected-count" style="color:#6b7280">(0)</span></h3>
+        <div id="selected-list"></div>
+        <button class="clear-btn" id="clear-btn">clear</button>
+      </div>
+      <div id="products-section">
+        <h3>PRODUCTS <span id="products-count" style="color:#6b7280;float:right;font-weight:normal;letter-spacing:normal">expand · collapse</span></h3>
+        <div class="global-actions">
+          <button id="expand-all">expand</button>
+          <button id="collapse-all">collapse</button>
+        </div>
+        <div id="products-list"></div>
+      </div>
+    </aside>
+    <main id="content">
+      <div id="price-chart"></div>
+      <div id="stats-row"><div class="empty">Select products to see stats</div></div>
+      <div id="tabs-wrap">
+        <nav id="tabs">
+          <button data-tab="correlations" class="active">Correlations</button>
+          <button data-tab="lead-lag">Lead-Lag</button>
+          <button data-tab="pair-trade">Pair Trade</button>
+          <button data-tab="distribution">Distribution</button>
+          <button data-tab="order-book">Order Book</button>
+          <button data-tab="trade-tape">Trade Tape</button>
+        </nav>
+        <div id="tab-content">
+          <div id="tab-correlations" class="tab-pane active">
+            <div class="tab-toolbar">
+              <label><input type="checkbox" id="corr-show-text" checked/> show values</label>
+              <label><input type="checkbox" id="corr-blank-diag"/> blank diagonal</label>
+              <label><input type="checkbox" id="corr-show-bounds" checked/> family separators</label>
+              <label>Range:
+                <select id="corr-range">
+                  <option value="full">full ±1</option>
+                  <option value="zoom" selected>zoom ±0.2</option>
+                  <option value="micro">micro ±0.05</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="corr-only-selected"/> only selected</label>
+            </div>
+            <div class="tab-body" id="corr-body"></div>
+          </div>
+          <div id="tab-lead-lag" class="tab-pane">
+            <div class="tab-toolbar">
+              <span>Cross-correlation of log returns. Lag &gt; 0 = column leads row.</span>
+              <label>Max lag (ticks):
+                <select id="ll-maxlag">
+                  <option value="10">10</option>
+                  <option value="25">25</option>
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+            </div>
+            <div class="tab-body" id="ll-body"></div>
+          </div>
+          <div id="tab-pair-trade" class="tab-pane">
+            <div class="tab-toolbar">
+              <span>Spread A − β·B (β fit pooled). Pick A and B from your selection.</span>
+              <label>A: <select id="pt-a"></select></label>
+              <label>B: <select id="pt-b"></select></label>
+              <label>Z window: <select id="pt-zwin"><option>50</option><option selected>100</option><option>200</option><option>500</option></select></label>
+            </div>
+            <div class="tab-body" id="pt-body"></div>
+          </div>
+          <div id="tab-distribution" class="tab-pane">
+            <div class="tab-toolbar">
+              <label>Series:
+                <select id="dist-series">
+                  <option value="logret">log return (1-tick)</option>
+                  <option value="mid">mid price</option>
+                </select>
+              </label>
+              <label>Bins: <select id="dist-bins"><option>30</option><option selected>50</option><option>80</option><option>120</option></select></label>
+              <label><input type="checkbox" id="dist-overlay" checked/> overlay normal</label>
+            </div>
+            <div class="tab-body" id="dist-body"></div>
+          </div>
+          <div id="tab-order-book" class="tab-pane">
+            <div class="tab-toolbar">
+              <label>Volume: <select id="ob-scale"><option value="linear">linear</option><option value="sqrt" selected>sqrt</option><option value="log">log</option></select></label>
+              <label><input type="checkbox" id="ob-show-mid" checked/> mid line</label>
+              <span>Heatmap: bid (green) / ask (red) depth from L3.</span>
+            </div>
+            <div class="tab-body" id="ob-body"></div>
+          </div>
+          <div id="tab-trade-tape" class="tab-pane">
+            <div class="tab-toolbar">
+              <span>Trade prints colored by side: red = lift (≥ ask), green = hit (≤ bid), gray = mid.</span>
+            </div>
+            <div class="tab-body" id="tape-body"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const PAYLOAD = __PAYLOAD__;
+const STATE = {
+  period: 'pooled',
+  selected: new Set(),
+  activeTab: 'correlations',
+  collapsed: new Set(), // collapsed family keys
+};
+
+const FAMILY_COLORS = {
+  GALAXY_SOUNDS: '#ff7eb6',
+  MICROCHIP:     '#7aa2f7',
+  OXYGEN_SHAKE:  '#73daca',
+  PANEL:         '#e0af68',
+  PEBBLES:       '#bb9af7',
+  ROBOT:         '#9ece6a',
+  SLEEP_POD:     '#ff9e64',
+  SNACKPACK:     '#f7768e',
+  TRANSLATOR:    '#cba6f7',
+  UV_VISOR:      '#f9e2af',
+};
+
+const PRODUCT_COLORS = {};
+(function(){
+  // distribute hues across products based on family + index
+  const fams = Object.keys(PAYLOAD.family_groups);
+  for (const f of fams) {
+    const base = FAMILY_COLORS[f] || '#7aa2f7';
+    PAYLOAD.family_groups[f].forEach((p, i) => {
+      // slightly vary lightness
+      PRODUCT_COLORS[p] = lightenColor(base, (i - 2) * 0.07);
+    });
+  }
+})();
+
+function lightenColor(hex, frac) {
+  const h = hex.replace('#','');
+  const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+  const adjust = c => {
+    if (frac >= 0) return Math.min(255, Math.round(c + (255 - c) * frac));
+    return Math.max(0, Math.round(c * (1 + frac)));
+  };
+  return `rgb(${adjust(r)},${adjust(g)},${adjust(b)})`;
+}
+
+// === SIDEBAR ===
+
+function renderSidebar() {
+  const list = document.getElementById('products-list');
+  list.innerHTML = '';
+  const search = document.getElementById('search').value.trim().toUpperCase();
+  for (const fam of Object.keys(PAYLOAD.family_groups)) {
+    const items = PAYLOAD.family_groups[fam].filter(p => !search || p.includes(search) || fam.includes(search));
+    if (items.length === 0) continue;
+    const group = document.createElement('div'); group.className = 'family-group';
+    const header = document.createElement('div');
+    header.className = 'family-header' + (STATE.collapsed.has(fam) ? ' collapsed' : '');
+    const allSelected = items.every(p => STATE.selected.has(p));
+    header.innerHTML =
+      `<span><span class="arrow">▾</span> ${fam} <span class="count">${items.filter(p => STATE.selected.has(p)).length}/${items.length}</span></span>` +
+      `<span class="count" style="cursor:pointer" data-act="toggle-all" data-fam="${fam}">${allSelected ? 'none' : 'all'}</span>`;
+    header.addEventListener('click', e => {
+      if (e.target.dataset && e.target.dataset.act === 'toggle-all') {
+        const newState = !allSelected;
+        items.forEach(p => newState ? STATE.selected.add(p) : STATE.selected.delete(p));
+        rerender();
+        return;
+      }
+      if (STATE.collapsed.has(fam)) STATE.collapsed.delete(fam); else STATE.collapsed.add(fam);
+      renderSidebar();
+    });
+    group.appendChild(header);
+    const itemsDiv = document.createElement('div'); itemsDiv.className = 'family-items' + (STATE.collapsed.has(fam) ? ' collapsed' : '');
+    items.forEach(p => {
+      const row = document.createElement('label'); row.className = 'product-item';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = STATE.selected.has(p);
+      cb.addEventListener('change', () => {
+        if (cb.checked) STATE.selected.add(p); else STATE.selected.delete(p);
+        rerender();
+      });
+      const dot = document.createElement('span');
+      dot.style.cssText = `width:8px;height:8px;border-radius:2px;background:${PRODUCT_COLORS[p]};display:inline-block`;
+      const text = document.createElement('span'); text.textContent = p.replace(fam + '_', '');
+      row.appendChild(cb); row.appendChild(dot); row.appendChild(text);
+      itemsDiv.appendChild(row);
+    });
+    group.appendChild(itemsDiv);
+    list.appendChild(group);
+  }
+
+  // Selected list
+  const sel = document.getElementById('selected-list');
+  sel.innerHTML = '';
+  document.getElementById('selected-count').textContent = `(${STATE.selected.size})`;
+  Array.from(STATE.selected).sort().forEach(p => {
+    const item = document.createElement('div'); item.className = 'selected-item';
+    const left = document.createElement('span');
+    left.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${PRODUCT_COLORS[p]};margin-right:6px;vertical-align:middle"></span>${p}`;
+    const x = document.createElement('span'); x.className = 'x'; x.textContent = '×';
+    x.addEventListener('click', () => { STATE.selected.delete(p); rerender(); });
+    item.appendChild(left); item.appendChild(x);
+    sel.appendChild(item);
+  });
+}
+
+document.getElementById('search').addEventListener('input', renderSidebar);
+document.getElementById('clear-btn').addEventListener('click', () => { STATE.selected.clear(); rerender(); });
+document.getElementById('expand-all').addEventListener('click', () => { STATE.collapsed.clear(); renderSidebar(); });
+document.getElementById('collapse-all').addEventListener('click', () => { Object.keys(PAYLOAD.family_groups).forEach(f => STATE.collapsed.add(f)); renderSidebar(); });
+
+// === HEADER PERIOD ===
+
+document.querySelectorAll('#period button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#period button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    STATE.period = b.dataset.k;
+    rerender();
+  });
+});
+
+// === PRICE CHART ===
+
+function drawPriceChart() {
+  const div = document.getElementById('price-chart');
+  const period = STATE.period;
+  const products = Array.from(STATE.selected);
+  if (products.length === 0) {
+    Plotly.purge(div);
+    div.innerHTML = '<div class="empty-msg">Select products from the sidebar to plot mid prices.</div>';
+    return;
+  }
+  const traces = products.map(p => {
+    const d = PAYLOAD.prices[period][p];
+    return {
+      type: 'scattergl', mode: 'lines',
+      x: d.t, y: d.mid, name: p,
+      line: { color: PRODUCT_COLORS[p], width: 1 },
+      hovertemplate: `<b>${p}</b><br>t=%{x}<br>mid=%{y}<extra></extra>`,
+    };
+  });
+
+  // Day boundaries (only for pooled view)
+  const shapes = [];
+  const annotations = [];
+  if (period === 'pooled') {
+    PAYLOAD.days.forEach((d, i) => {
+      if (i > 0) shapes.push({
+        type: 'line', xref: 'x', yref: 'paper',
+        x0: i * 1_000_000, x1: i * 1_000_000, y0: 0, y1: 1,
+        line: { color: '#3a4252', width: 1, dash: 'dot' },
+      });
+      annotations.push({
+        xref: 'x', yref: 'paper',
+        x: i * 1_000_000 + 500_000, y: 1.0, yanchor: 'bottom',
+        text: 'D' + d, showarrow: false,
+        font: { size: 10, color: '#6b7280' },
+      });
+    });
+  }
+
+  const layout = {
+    paper_bgcolor: '#11151c', plot_bgcolor: '#11151c',
+    font: { color: '#cfd2d8', size: 10 },
+    margin: { l: 56, r: 16, t: 22, b: 30 },
+    title: { text: 'Mid price', x: 0.01, font: { size: 11, color: '#cfd2d8' } },
+    legend: { orientation: 'h', y: 1.12, font: { size: 9 }, bgcolor: 'rgba(0,0,0,0)' },
+    xaxis: { gridcolor: '#1f242c', zerolinecolor: '#1f242c' },
+    yaxis: { gridcolor: '#1f242c', zerolinecolor: '#1f242c' },
+    shapes, annotations,
+    hovermode: 'x unified',
+  };
+  Plotly.react(div, traces, layout, { responsive: true, scrollZoom: true, displaylogo: false });
+}
+
+// === STATS CARDS ===
+
+function fmtNum(v, opts = {}) {
+  if (v == null || !isFinite(v)) return '—';
+  const { dp = 3, signed = false } = opts;
+  const s = (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : v.toFixed(dp));
+  return (signed && v > 0 ? '+' : '') + s;
+}
+
+function drawStats() {
+  const row = document.getElementById('stats-row');
+  row.innerHTML = '';
+  const products = Array.from(STATE.selected);
+  if (products.length === 0) {
+    row.innerHTML = '<div class="empty">Select products to see stats</div>';
+    return;
+  }
+  const period = STATE.period;
+  const n = PAYLOAD.n_obs[period] || 0;
+  for (const p of products) {
+    const s = PAYLOAD.stats[period][p] || {};
+    const card = document.createElement('div'); card.className = 'stat-card';
+    const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${PRODUCT_COLORS[p]};margin-right:6px;vertical-align:middle"></span>`;
+    card.innerHTML = `
+      <div class="name">${dot}${p.replace('MICROCHIP_', 'MC_').replace('GALAXY_SOUNDS_', 'GS_')}<span class="pts">${n.toLocaleString()} pts</span></div>
+      <div class="stat-grid">
+        <span class="k">Last</span><span class="v">${fmtNum(s.last, { dp: 3 })}</span>
+        <span class="k">Δ</span><span class="v ${s.delta>0?'pos':s.delta<0?'neg':''}">${fmtNum(s.delta, { dp: 3, signed: true })}</span>
+        <span class="k">Δ bps</span><span class="v ${s.delta_bps>0?'pos':s.delta_bps<0?'neg':''}">${fmtNum(s.delta_bps, { dp: 1, signed: true })}</span>
+        <span class="k">μ</span><span class="v">${fmtNum(s.mu, { dp: 3 })}</span>
+        <span class="k">σ</span><span class="v">${fmtNum(s.sigma, { dp: 3 })}</span>
+        <span class="k">min</span><span class="v">${fmtNum(s.min, { dp: 3 })}</span>
+        <span class="k">max</span><span class="v">${fmtNum(s.max, { dp: 3 })}</span>
+        <span class="k">ρ₁</span><span class="v">${fmtNum(s.rho1, { dp: 3 })}</span>
+        <span class="k">half-life</span><span class="v">${s.half_life ? Math.round(s.half_life).toLocaleString() : '—'}</span>
+      </div>
+    `;
+    row.appendChild(card);
+  }
+}
+
+// === TABS ===
+
+document.querySelectorAll('nav#tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('nav#tabs button').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    STATE.activeTab = b.dataset.tab;
+    document.getElementById('tab-' + b.dataset.tab).classList.add('active');
+    drawActiveTab();
+  });
+});
+
+function drawActiveTab() {
+  switch (STATE.activeTab) {
+    case 'correlations': drawCorrelations(); break;
+    case 'lead-lag':     drawLeadLag(); break;
+    case 'pair-trade':   drawPairTrade(); break;
+    case 'distribution': drawDistribution(); break;
+    case 'order-book':   drawOrderBook(); break;
+    case 'trade-tape':   drawTradeTape(); break;
+  }
+}
+
+// === Correlation tab ===
+
+const CORR_SCALE_FULL = [
+  [0.00, '#ff3a3a'],
+  [0.30, '#a02525'],
+  [0.45, '#3a1212'],
+  [0.50, '#0a0d12'],
+  [0.55, '#103a1f'],
+  [0.70, '#22a050'],
+  [1.00, '#52ffa0'],
+];
+const CORR_SCALE_ZOOM = [
+  [0.00, '#ff3a3a'],
+  [0.20, '#cc2929'],
+  [0.40, '#88282b'],
+  [0.485, '#3a1010'],
+  [0.50, '#0c1018'],
+  [0.515, '#0e3320'],
+  [0.60, '#28854a'],
+  [0.80, '#33d575'],
+  [1.00, '#5cffaa'],
+];
+
+function getCorrColorscale(range) {
+  return range === 'full' ? CORR_SCALE_FULL : CORR_SCALE_ZOOM;
+}
+
+function drawCorrelations() {
+  const body = document.getElementById('corr-body');
+  body.innerHTML = '';
+  const div = document.createElement('div'); div.style.cssText = 'width:100%;height:100%';
+  body.appendChild(div);
+
+  const range = document.getElementById('corr-range').value;
+  let zmin, zmax;
+  if (range === 'full')  { zmin = -1;    zmax =  1; }
+  if (range === 'zoom')  { zmin = -0.2;  zmax =  0.2; }
+  if (range === 'micro') { zmin = -0.05; zmax =  0.05; }
+
+  const onlySel = document.getElementById('corr-only-selected').checked;
+  let products = PAYLOAD.products;
+  let M = PAYLOAD.matrices[STATE.period];
+  if (onlySel && STATE.selected.size >= 2) {
+    const sel = PAYLOAD.products.filter(p => STATE.selected.has(p));
+    const idx = sel.map(p => PAYLOAD.products.indexOf(p));
+    products = sel;
+    M = idx.map(i => idx.map(j => PAYLOAD.matrices[STATE.period][i][j]));
+  }
+
+  if (document.getElementById('corr-blank-diag').checked) {
+    M = M.map((row, i) => row.map((v, j) => i === j ? null : v));
+  }
+  const showText = document.getElementById('corr-show-text').checked;
+
+  const trace = {
+    type: 'heatmap',
+    z: M, x: products, y: products,
+    zmin, zmax, zmid: 0,
+    colorscale: getCorrColorscale(range),
+    colorbar: { title: { text: 'ρ', font: { color: '#cfd2d8' } }, tickfont: { color: '#cfd2d8' }, thickness: 10, outlinewidth: 0 },
+    xgap: 0.5, ygap: 0.5,
+    hovertemplate: '<b>%{y}</b><br><b>%{x}</b><br>ρ = %{z:.4f}<extra></extra>',
+  };
+  if (showText) {
+    trace.text = M.map(row => row.map(v => v == null ? '' : (Math.abs(v) >= 0.005 ? v.toFixed(2) : '0.00')));
+    trace.texttemplate = '%{text}';
+    trace.textfont = { size: 8, color: 'rgba(240,240,240,0.95)' };
+  }
+
+  const shapes = [];
+  if (document.getElementById('corr-show-bounds').checked && !onlySel) {
+    const n = products.length;
+    PAYLOAD.boundaries.forEach(b => {
+      shapes.push({ type: 'line', xref: 'x', yref: 'y', x0: b - 0.5, x1: b - 0.5, y0: -0.5, y1: n - 0.5, line: { color: 'rgba(170,170,170,0.4)', width: 1, dash: 'dot' } });
+      shapes.push({ type: 'line', xref: 'x', yref: 'y', x0: -0.5, x1: n - 0.5, y0: b - 0.5, y1: b - 0.5, line: { color: 'rgba(170,170,170,0.4)', width: 1, dash: 'dot' } });
+    });
+  }
+
+  // Strip family prefix from labels to save margin space (full name still in hover)
+  const shortLabel = s => s.replace('GALAXY_SOUNDS_','GS_').replace('OXYGEN_SHAKE_','OS_').replace('SLEEP_POD_','SP_').replace('UV_VISOR_','UV_').replace('MICROCHIP_','MC_').replace('SNACKPACK_','SN_').replace('TRANSLATOR_','TR_');
+  const xLabels = products.map(shortLabel);
+  const yLabels = xLabels;
+  trace.x = xLabels; trace.y = yLabels;
+  trace.customdata = products.map((_, i) => products.map(p => products[i] + ' / ' + p));
+  trace.hovertemplate = '%{customdata}<br>ρ = %{z:.4f}<extra></extra>';
+
+  const layout = {
+    paper_bgcolor: '#11151c', plot_bgcolor: '#0a0d12',
+    font: { color: '#cfd2d8' },
+    margin: { l: 110, r: 50, t: 6, b: 110 },
+    xaxis: { tickfont: { size: 9 }, tickangle: -45, side: 'bottom', showgrid: false, zeroline: false, automargin: false },
+    yaxis: { tickfont: { size: 9 }, autorange: 'reversed', showgrid: false, zeroline: false, automargin: false },
+    shapes,
+  };
+  Plotly.react(div, [trace], layout, { responsive: true, displaylogo: false });
+}
+
+['corr-show-text','corr-blank-diag','corr-show-bounds','corr-range','corr-only-selected'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => { if (STATE.activeTab==='correlations') drawCorrelations(); });
+});
+
+// === Lead-Lag tab ===
+
+function logReturns(arr) {
+  const out = new Array(arr.length).fill(null);
+  for (let i = 1; i < arr.length; i++) {
+    const a = arr[i-1], b = arr[i];
+    if (a && b && a > 0 && b > 0) out[i] = Math.log(b/a);
+  }
+  return out;
+}
+
+function pearson(x, y) {
+  const n = x.length;
+  let sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0, c = 0;
+  for (let i = 0; i < n; i++) {
+    const a = x[i], b = y[i];
+    if (a == null || b == null || !isFinite(a) || !isFinite(b)) continue;
+    sx += a; sy += b; sxy += a*b; sxx += a*a; syy += b*b; c++;
+  }
+  if (c < 5) return null;
+  const mx = sx/c, my = sy/c;
+  const num = sxy - c*mx*my;
+  const den = Math.sqrt((sxx - c*mx*mx) * (syy - c*my*my));
+  if (den < 1e-12) return null;
+  return num / den;
+}
+
+function drawLeadLag() {
+  const body = document.getElementById('ll-body');
+  body.innerHTML = '';
+  const div = document.createElement('div'); div.style.cssText = 'width:100%;height:100%';
+  body.appendChild(div);
+
+  const products = Array.from(STATE.selected);
+  if (products.length < 2) {
+    body.innerHTML = '<div class="empty-msg">Select at least 2 products to see the lead-lag matrix.</div>';
+    return;
+  }
+  const maxLag = parseInt(document.getElementById('ll-maxlag').value, 10);
+  const period = STATE.period;
+  const rets = {};
+  for (const p of products) {
+    rets[p] = logReturns(PAYLOAD.prices[period][p].mid);
+  }
+  // For each pair (i, j), compute argmax over lag in [-maxLag, +maxLag]
+  // x-axis = j (col), y-axis = i (row); cell value = best CCF value
+  const z = []; const text = [];
+  for (let i = 0; i < products.length; i++) {
+    const row = []; const trow = [];
+    for (let j = 0; j < products.length; j++) {
+      if (i === j) { row.push(null); trow.push(''); continue; }
+      const a = rets[products[i]], b = rets[products[j]];
+      let best = 0, bestLag = 0;
+      for (let lag = -maxLag; lag <= maxLag; lag++) {
+        const al = lag >= 0 ? a.slice(lag) : a.slice(0, a.length + lag);
+        const bl = lag >= 0 ? b.slice(0, b.length - lag) : b.slice(-lag);
+        const c = pearson(al, bl);
+        if (c != null && Math.abs(c) > Math.abs(best)) { best = c; bestLag = lag; }
+      }
+      row.push(best); trow.push(`${best.toFixed(2)} @${bestLag>0?'+':''}${bestLag}`);
+    }
+    z.push(row); text.push(trow);
+  }
+  const trace = {
+    type: 'heatmap', z, x: products, y: products,
+    zmin: -0.5, zmax: 0.5, zmid: 0, colorscale: getCorrColorscale('zoom'),
+    text, texttemplate: '%{text}', textfont: { size: 9, color: 'rgba(240,240,240,0.95)' },
+    xgap: 0.5, ygap: 0.5,
+    hovertemplate: '<b>%{y}</b> vs <b>%{x}</b><br>best ρ=%{z:.3f} %{text}<extra></extra>',
+    colorbar: { title: { text: 'best ρ' }, thickness: 10 },
+  };
+  const layout = {
+    paper_bgcolor: '#11151c', plot_bgcolor: '#0a0d12',
+    font: { color: '#cfd2d8' },
+    margin: { l: 130, r: 50, t: 8, b: 130 },
+    xaxis: { tickangle: -45, showgrid: false, zeroline: false, automargin: false, tickfont: { size: 9 } },
+    yaxis: { autorange: 'reversed', showgrid: false, zeroline: false, automargin: false, tickfont: { size: 9 } },
+  };
+  Plotly.react(div, [trace], layout, { responsive: true, displaylogo: false });
+}
+document.getElementById('ll-maxlag').addEventListener('change', () => { if (STATE.activeTab==='lead-lag') drawLeadLag(); });
+
+// === Pair Trade tab ===
+
+function olsBeta(y, x) {
+  // y = a + b*x; return [a, b]
+  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < y.length; i++) {
+    if (!isFinite(y[i]) || !isFinite(x[i])) continue;
+    n++; sx += x[i]; sy += y[i]; sxx += x[i]*x[i]; sxy += x[i]*y[i];
+  }
+  if (n < 5) return [0, 1];
+  const beta = (n*sxy - sx*sy) / (n*sxx - sx*sx);
+  const alpha = (sy - beta*sx) / n;
+  return [alpha, beta];
+}
+
+function rollingZ(arr, W) {
+  const z = new Array(arr.length).fill(null);
+  const buf = []; let sum = 0, sumsq = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (v == null || !isFinite(v)) continue;
+    buf.push(v); sum += v; sumsq += v*v;
+    if (buf.length > W) { const o = buf.shift(); sum -= o; sumsq -= o*o; }
+    if (buf.length >= 5) {
+      const n = buf.length, m = sum/n;
+      const s2 = Math.max(sumsq/n - m*m, 0);
+      const sd = Math.sqrt(s2);
+      if (sd > 1e-12) z[i] = (v - m) / sd;
+    }
+  }
+  return z;
+}
+
+function refreshPairOptions() {
+  const aSel = document.getElementById('pt-a');
+  const bSel = document.getElementById('pt-b');
+  const sel = Array.from(STATE.selected);
+  const cur = { a: aSel.value, b: bSel.value };
+  aSel.innerHTML = ''; bSel.innerHTML = '';
+  sel.forEach(p => {
+    [aSel, bSel].forEach(s => { const o = document.createElement('option'); o.value = p; o.textContent = p; s.appendChild(o); });
+  });
+  if (sel.includes(cur.a)) aSel.value = cur.a; else if (sel.length > 0) aSel.value = sel[0];
+  if (sel.includes(cur.b)) bSel.value = cur.b; else if (sel.length > 1) bSel.value = sel[1];
+}
+
+function drawPairTrade() {
+  refreshPairOptions();
+  const body = document.getElementById('pt-body');
+  body.innerHTML = '';
+  const div = document.createElement('div'); div.style.cssText = 'width:100%;height:100%';
+  body.appendChild(div);
+  const sel = Array.from(STATE.selected);
+  if (sel.length < 2) {
+    body.innerHTML = '<div class="empty-msg">Select at least 2 products. Then choose A and B.</div>';
+    return;
+  }
+  const a = document.getElementById('pt-a').value;
+  const b = document.getElementById('pt-b').value;
+  if (!a || !b || a === b) {
+    body.innerHTML = '<div class="empty-msg">Choose two different products for A and B.</div>';
+    return;
+  }
+  const period = STATE.period;
+  const Da = PAYLOAD.prices[period][a], Db = PAYLOAD.prices[period][b];
+  const W = parseInt(document.getElementById('pt-zwin').value, 10);
+  // Align by index (timestamps are aligned across products in our data)
+  const yA = Da.mid.slice(), yB = Db.mid.slice();
+  const [alpha, beta] = olsBeta(yA, yB);
+  const spread = yA.map((v, i) => (v != null && yB[i] != null) ? v - beta*yB[i] : null);
+  const z = rollingZ(spread, W);
+  const t = Da.t;
+
+  // Two stacked panels: spread (top) + z (bottom)
+  const traces = [
+    { type:'scattergl', mode:'lines', x:t, y:spread, name:`spread = ${a} − ${beta.toFixed(3)}·${b}`, line: { color: '#7aa2f7', width: 1 }, xaxis:'x', yaxis:'y', hovertemplate:'t=%{x}<br>spread=%{y:.2f}<extra></extra>' },
+    { type:'scattergl', mode:'lines', x:t, y:z, name:`z (W=${W})`, line: { color: '#bb9af7', width: 1 }, xaxis:'x', yaxis:'y2', hovertemplate:'t=%{x}<br>z=%{y:.2f}<extra></extra>' },
+  ];
+  const shapes = [
+    { type:'line', xref:'x domain', yref:'y2', x0:0, x1:1, y0:0, y1:0, line:{color:'#444', width:1} },
+    { type:'line', xref:'x domain', yref:'y2', x0:0, x1:1, y0:2, y1:2, line:{color:'#c75c5c', width:1, dash:'dash'} },
+    { type:'line', xref:'x domain', yref:'y2', x0:0, x1:1, y0:-2, y1:-2, line:{color:'#3aa66d', width:1, dash:'dash'} },
+  ];
+  const annotations = [];
+  if (period === 'pooled') {
+    PAYLOAD.days.forEach((d, i) => {
+      if (i > 0) shapes.push({ type:'line', xref:'x', yref:'paper', x0: i*1_000_000, x1: i*1_000_000, y0:0, y1:1, line: { color:'#3a4252', width:1, dash:'dot' } });
+      annotations.push({ xref:'x', yref:'paper', x: i*1_000_000+500_000, y:1.0, yanchor:'bottom', text:'D'+d, showarrow:false, font:{ size:10, color:'#6b7280' } });
+    });
+  }
+  const layout = {
+    paper_bgcolor: '#11151c', plot_bgcolor: '#0a0d12',
+    font: { color: '#cfd2d8', size: 10 },
+    margin: { l: 60, r: 16, t: 12, b: 30 },
+    xaxis: { gridcolor: '#1f242c', anchor:'y2', showticklabels:false },
+    yaxis: { gridcolor: '#1f242c', domain: [0.42, 1], title: { text: 'spread' } },
+    yaxis2: { gridcolor: '#1f242c', domain: [0, 0.36], title: { text: 'rolling Z' }, zeroline: true },
+    legend: { orientation: 'h', y: 1.08, font: { size: 10 } },
+    shapes, annotations, hovermode: 'x unified',
+  };
+  Plotly.react(div, traces, layout, { responsive: true, displaylogo: false });
+}
+document.getElementById('pt-a').addEventListener('change', () => { if (STATE.activeTab==='pair-trade') drawPairTrade(); });
+document.getElementById('pt-b').addEventListener('change', () => { if (STATE.activeTab==='pair-trade') drawPairTrade(); });
+document.getElementById('pt-zwin').addEventListener('change', () => { if (STATE.activeTab==='pair-trade') drawPairTrade(); });
+
+// === Distribution tab ===
+
+function drawDistribution() {
+  const body = document.getElementById('dist-body');
+  body.innerHTML = '';
+  const div = document.createElement('div'); div.style.cssText = 'width:100%;height:100%';
+  body.appendChild(div);
+  const sel = Array.from(STATE.selected);
+  if (sel.length === 0) {
+    body.innerHTML = '<div class="empty-msg">Select products to see return / price distributions.</div>';
+    return;
+  }
+  const series = document.getElementById('dist-series').value;
+  const bins = parseInt(document.getElementById('dist-bins').value, 10);
+  const overlay = document.getElementById('dist-overlay').checked;
+  const traces = [];
+  const period = STATE.period;
+  for (const p of sel) {
+    const arr = series === 'logret' ? logReturns(PAYLOAD.prices[period][p].mid).filter(v => v != null) : PAYLOAD.prices[period][p].mid.filter(v => v != null);
+    traces.push({
+      type: 'histogram', x: arr, name: p, opacity: 0.55,
+      nbinsx: bins, marker: { color: PRODUCT_COLORS[p] },
+      hovertemplate: `<b>${p}</b><br>%{x}<br>count=%{y}<extra></extra>`,
+    });
+  }
+  const layout = {
+    paper_bgcolor: '#11151c', plot_bgcolor: '#0a0d12',
+    font: { color: '#cfd2d8', size: 10 },
+    margin: { l: 50, r: 20, t: 10, b: 36 },
+    barmode: 'overlay',
+    xaxis: { gridcolor: '#1f242c', title: { text: series === 'logret' ? 'log return' : 'mid price' } },
+    yaxis: { gridcolor: '#1f242c', title: { text: 'count' } },
+    legend: { orientation: 'h', y: 1.07, font: { size: 10 } },
+  };
+  Plotly.react(div, traces, layout, { responsive: true, displaylogo: false });
+}
+['dist-series','dist-bins','dist-overlay'].forEach(id => document.getElementById(id).addEventListener('change', () => { if (STATE.activeTab==='distribution') drawDistribution(); }));
+
+// === Order Book tab ===
+
+function drawOrderBook() {
+  const body = document.getElementById('ob-body');
+  body.innerHTML = '';
+  const sel = Array.from(STATE.selected);
+  if (sel.length === 0) {
+    body.innerHTML = '<div class="empty-msg">Select 1 or more products to see order book heatmaps.</div>';
+    return;
+  }
+  const period = STATE.period;
+  const scale = document.getElementById('ob-scale').value;
+  const showMid = document.getElementById('ob-show-mid').checked;
+  const tx = v => v == null || v === 0 ? 0 : (scale === 'sqrt' ? Math.sqrt(v) : (scale === 'log' ? Math.log1p(v) : v));
+
+  // Stack one chart per selected product
+  const grid = document.createElement('div');
+  grid.style.cssText = 'display:grid;grid-template-columns:1fr;gap:6px;height:100%;overflow-y:auto;padding:6px;';
+  body.appendChild(grid);
+  for (const p of sel) {
+    const d = PAYLOAD.ob[period][p];
+    const div = document.createElement('div'); div.style.cssText = 'min-height:200px;background:#11151c;border:1px solid #1f2430;border-radius:4px;';
+    grid.appendChild(div);
+
+    let pMin = Infinity, pMax = -Infinity;
+    const T = d.t.length;
+    for (let i = 0; i < T; i++) {
+      for (let k = 0; k < 3; k++) {
+        const bp = d.bid_p[i][k]; if (bp != null) { if (bp < pMin) pMin = bp; if (bp > pMax) pMax = bp; }
+        const ap = d.ask_p[i][k]; if (ap != null) { if (ap < pMin) pMin = ap; if (ap > pMax) pMax = ap; }
+      }
+    }
+    if (!isFinite(pMin)) { div.innerHTML = '<div class="empty-msg">No order book data.</div>'; continue; }
+    const prices = []; for (let v = pMin; v <= pMax; v++) prices.push(v);
+    const idx = {}; prices.forEach((v, i) => idx[v] = i);
+    const zB = []; const zA = [];
+    for (let i = 0; i < prices.length; i++) { zB.push(new Array(T).fill(0)); zA.push(new Array(T).fill(0)); }
+    for (let j = 0; j < T; j++) {
+      for (let k = 0; k < 3; k++) {
+        const bp = d.bid_p[j][k], bv = d.bid_v[j][k];
+        if (bp != null && bv != null) zB[idx[bp]][j] = bv;
+        const ap = d.ask_p[j][k], av = d.ask_v[j][k];
+        if (ap != null && av != null) zA[idx[ap]][j] = av;
+      }
+    }
+    let mB = 0, mA = 0;
+    const zBT = zB.map(r => r.map(v => { const x = tx(v); if (x > mB) mB = x; return x; }));
+    const zAT = zA.map(r => r.map(v => { const x = tx(v); if (x > mA) mA = x; return x; }));
+    const traces = [
+      { type:'heatmap', x:d.t, y:prices, z:zBT, zmin:0, zmax:Math.max(mB,1),
+        colorscale:[[0,'rgba(58,166,109,0)'],[0.0001,'rgba(58,166,109,0.18)'],[0.4,'rgba(58,166,109,0.55)'],[1,'rgba(58,166,109,1)']],
+        showscale:false, xgap:0, ygap:0, hovertemplate:'t=%{x}<br>p=%{y}<br>bid=%{z}<extra>bid</extra>' },
+      { type:'heatmap', x:d.t, y:prices, z:zAT, zmin:0, zmax:Math.max(mA,1),
+        colorscale:[[0,'rgba(199,92,92,0)'],[0.0001,'rgba(199,92,92,0.18)'],[0.4,'rgba(199,92,92,0.55)'],[1,'rgba(199,92,92,1)']],
+        showscale:false, xgap:0, ygap:0, hovertemplate:'t=%{x}<br>p=%{y}<br>ask=%{z}<extra>ask</extra>' },
+    ];
+    if (showMid) traces.push({ type:'scattergl', mode:'lines', x:d.t, y:d.mid, line:{color:'#7aa2f7', width:1}, name:'mid', hovertemplate:'t=%{x}<br>mid=%{y}<extra>mid</extra>' });
+    const shapes = [];
+    if (period === 'pooled') PAYLOAD.days.forEach((dd, i) => { if (i>0) shapes.push({ type:'line', xref:'x', yref:'paper', x0:i*1_000_000, x1:i*1_000_000, y0:0, y1:1, line:{ color:'#3a4252', width:1, dash:'dot' } }); });
+    const layout = { paper_bgcolor:'#11151c', plot_bgcolor:'#0a0d12', font:{color:'#cfd2d8'},
+      margin:{l:50, r:14, t:24, b:28},
+      title: { text: p, font: { size: 11, color: '#cfd2d8' }, x: 0.01 },
+      xaxis: { gridcolor:'#1f242c', zerolinecolor:'#1f242c' },
+      yaxis: { gridcolor:'#1f242c', zerolinecolor:'#1f242c' },
+      shapes, showlegend:false, hovermode:'closest', height: 220 };
+    Plotly.newPlot(div, traces, layout, { responsive: true, displaylogo: false, scrollZoom: true });
+  }
+}
+['ob-scale','ob-show-mid'].forEach(id => document.getElementById(id).addEventListener('change', () => { if (STATE.activeTab==='order-book') drawOrderBook(); }));
+
+// === Trade Tape tab ===
+
+function drawTradeTape() {
+  const body = document.getElementById('tape-body');
+  body.innerHTML = '';
+  const div = document.createElement('div'); div.style.cssText = 'width:100%;height:100%';
+  body.appendChild(div);
+  const sel = Array.from(STATE.selected);
+  if (sel.length === 0) {
+    body.innerHTML = '<div class="empty-msg">Select products to see trade prints.</div>';
+    return;
+  }
+  const period = STATE.period;
+  const traces = [];
+  for (const p of sel) {
+    const tr = PAYLOAD.trades[period][p];
+    if (!tr || tr.t.length === 0) continue;
+    const groups = { lift: { x: [], y: [], q: [] }, hit: { x: [], y: [], q: [] }, flat: { x: [], y: [], q: [] } };
+    for (let i = 0; i < tr.t.length; i++) {
+      const g = groups[tr.side[i]] || groups.flat;
+      g.x.push(tr.t[i]); g.y.push(tr.px[i]); g.q.push(tr.qty[i]);
+    }
+    // mid line
+    const md = PAYLOAD.prices[period][p];
+    traces.push({ type:'scattergl', mode:'lines', x:md.t, y:md.mid, name: `${p} mid`, line:{color:PRODUCT_COLORS[p], width:0.7}, opacity:0.5, hovertemplate:'%{x} mid=%{y}<extra>'+p+'</extra>'});
+    // trades — single color per side, but markers a touch bigger
+    const sideColors = { lift:'#ff6b6b', hit:'#3ddc97', flat:'#cccccc' };
+    const sideLabels = { lift:'lift', hit:'hit', flat:'mid' };
+    for (const k of ['lift','hit','flat']) {
+      if (groups[k].x.length === 0) continue;
+      traces.push({ type:'scattergl', mode:'markers', x:groups[k].x, y:groups[k].y,
+        name: `${p.replace(/^.*?_/, '')} ${sideLabels[k]}`,
+        marker: { color: sideColors[k], size: groups[k].q.map(q => Math.min(4 + Math.sqrt(q)*1.5, 14)), opacity: 0.85, line: { width: 0 } },
+        customdata: groups[k].q, hovertemplate: `<b>${p}</b> ${sideLabels[k]}<br>t=%{x}<br>px=%{y}<br>qty=%{customdata}<extra></extra>`
+      });
+    }
+  }
+  const shapes = [];
+  if (period === 'pooled') PAYLOAD.days.forEach((d, i) => { if (i>0) shapes.push({ type:'line', xref:'x', yref:'paper', x0:i*1_000_000, x1:i*1_000_000, y0:0, y1:1, line:{ color:'#3a4252', width:1, dash:'dot' } }); });
+  const layout = {
+    paper_bgcolor:'#11151c', plot_bgcolor:'#0a0d12', font:{color:'#cfd2d8', size:10},
+    margin:{l:56, r:16, t:10, b:30},
+    xaxis: { gridcolor:'#1f242c' }, yaxis: { gridcolor:'#1f242c' },
+    legend: { font: { size: 10 }, orientation: 'h' }, shapes,
+    hovermode:'closest',
+  };
+  Plotly.react(div, traces, layout, { responsive: true, displaylogo: false, scrollZoom: true });
+}
+
+// === GLOBAL RERENDER ===
+
+function rerender() {
+  renderSidebar();
+  document.getElementById('content').classList.toggle('no-selection', STATE.selected.size === 0);
+  drawPriceChart();
+  drawStats();
+  drawActiveTab();
+  const period = STATE.period;
+  const n = PAYLOAD.n_obs[period] || 0;
+  const days = STATE.period === 'pooled' ? '3 days' : 'day ' + STATE.period.replace('day_', '');
+  document.getElementById('meta-info').textContent = `${days} · 50 products · ${n.toLocaleString()} return ticks`;
+}
+
+rerender();
+window.addEventListener('resize', () => { drawPriceChart(); drawActiveTab(); });
+</script>
+</body>
+</html>
